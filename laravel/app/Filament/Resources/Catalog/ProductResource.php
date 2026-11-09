@@ -57,9 +57,13 @@ class ProductResource extends Resource
                                     ->label('Кількість')
                                     ->numeric()
                                     ->default(0),
+
+                                Forms\Components\TextInput::make('one_c_sku')
+                                    ->label('ID 1C')
+                                    ->columnSpanFull(),
                                 
                                 Forms\Components\TextInput::make('one_c_path')
-                                    ->label('Шлях в 1с')
+                                    ->label('Шлях в 1C')
                                     ->columnSpanFull(),
 
                                 
