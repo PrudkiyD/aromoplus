@@ -36,9 +36,24 @@ class PrintController extends Controller
         ]);
     }
 
+    private function ttnPath(string $key): string
+    {
+        // Тільки безпечні імена: букви, цифри, - _ . і розширення .pdf
+        abort_unless(preg_match('/^[A-Za-z0-9_-]+\.pdf$/i', $key), 400, 'Bad file name');
+
+        $path = storage_path('app/ttn/' . $key);
+        abort_unless(is_file($path), 404, 'File not found');
+
+        return $path;
+    }
+
     public function printed(Request $request, $key)
     {
-        return response()->json(['status' => 200]);
+        $this->checkToken($request);
+
+        return response()->download($this->ttnPath($key), $key, [
+            'Content-Type' => 'application/pdf',
+        ]);
     }
 
     public function done(Request $request, $key)
