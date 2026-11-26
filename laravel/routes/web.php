@@ -51,8 +51,11 @@ Route::get('order/start', [OrderController::class, 'start']);
 Route::post('order/save', [OrderController::class, 'save']);
 Route::get('order/successful/{key}', [OrderController::class, 'successful']);
 Route::get('order/tracker/{key}', [TrackerController::class, 'tracker']);
-Route::get('order/check-ttn/{key}/', [PrintController::class, 'checkttn']);
-Route::get('order/printed/{key}/{id}/', [PrintController::class, 'printed']);
+
+#Друк ттн
+Route::get('order/check-ttn/', [PrintController::class, 'checkttn']);
+Route::get('order/printed/{key}/', [PrintController::class, 'printed']);
+Route::get('order/done/{key}/', [PrintController::class, 'done']);
 
 #Послуги та інформація
 Route::get('info/{pageSlug}', [PageController::class, 'info']);

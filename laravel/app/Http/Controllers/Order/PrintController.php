@@ -3,46 +3,46 @@
 namespace App\Http\Controllers\Order;
 
 use App\Http\Controllers\Controller;
-use App\Models\Order\TtnPrint;
-use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Cookie;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 
 class PrintController extends Controller
 {
-    public function checkttn(Request $request, $key)
+    private function checkToken(Request $request): void
     {
-        if ($key !== env('TTN_KEY')) {
-            return response()->json(['error' => 'Unauthorized'], 401);
-        }
+        $token = (string) env('PRINT_TOKEN');
 
-        $ttn = TtnPrint::where('printed', false)->first();
-        if (!$ttn) {
-            return response()->json(['message' => 'No TTN found'], 404);
-        }
-
-        return response()->json([
-            'id' => $ttn->id,
-            'path' => $ttn->path,
-        ]);
+        abort_if(
+            $token === '' || ! hash_equals($token, (string) $request->header('X-Print-Token')),
+            401
+        );
     }
 
-    public function printed(Request $request, $key, $id)
+    public function checkttn(Request $request)
     {
-        if ($key !== env('TTN_KEY')) {
-            return response()->json(['error' => 'Unauthorized'], 401);
-        }
+        $this->checkToken($request);
 
-        $ttn = TtnPrint::where('id', $id)->first();
-        if (!$ttn) {
-            return response()->json(['message' => 'No TTN found'], 404);
-        }else{
-            $ttn->printed = true;
-            $ttn->save();
-        }
+        $dir = storage_path('app/ttn');
+
+        $files = collect(File::isDirectory($dir) ? File::files($dir) : [])
+            ->filter(fn ($f) => strtolower($f->getExtension()) === 'pdf')
+            ->sortBy(fn ($f) => $f->getMTime())
+            ->map(fn ($f) => $f->getFilename())
+            ->values();
 
         return response()->json([
             'status' => 200,
+            'files'  => $files,
         ]);
+    }
+
+    public function printed(Request $request, $key)
+    {
+        return response()->json(['status' => 200]);
+    }
+
+    public function done(Request $request, $key)
+    {
+        return response()->json(['status' => 200]);
     }
 }
