@@ -17,8 +17,8 @@ use Filament\Http\Middleware\Authenticate;
 #Головна
 Route::get('/', [IndexController::class, 'index']);
 Route::get('sitemap.xml', [IndexController::class, 'sitemap']);
-Route::get('/test', [IndexController::class, 'test']);
-Route::get('/attach', [IndexController::class, 'attach']);
+//Route::get('/test', [IndexController::class, 'test']);
+//Route::get('/attach', [IndexController::class, 'attach']);
 
 
 #Редірект
