@@ -108,39 +108,51 @@ class IndexController extends Controller
     }
 
 
-    public function attach(Order $order): JsonResponse
+    public function attach(): JsonResponse
     {
-        return DB::transaction(function () use ($order) {
-            // Блокуємо замовлення, щоб подвійний клік не створив двох клієнтів
-            $order = Order::whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+        set_time_limit(0);
 
-            if (! empty($order->customer_id)) {
-                return $this->result('already_attached', 'Замовлення вже має клієнта', $order);
+        $created = 0;
+        $attached = 0;
+        $skipped = [];
+
+        Order::where(function ($query) {
+            $query->whereNull('customer_id')->orWhere('customer_id', 0);
+        })->chunkById(200, function ($orders) use (&$created, &$attached, &$skipped) {
+            foreach ($orders as $order) {
+                $phoneKey = $this->phoneKey($order->phone_number);
+
+                // Немає коректного телефону: пропускаємо
+                if ($phoneKey === null) {
+                    $skipped[] = $order->id;
+                    continue;
+                }
+
+                DB::transaction(function () use ($order, $phoneKey, &$created, &$attached) {
+                    $customer = $this->findCustomer($phoneKey);
+
+                    if ($customer) {
+                        $attached++;
+                    } else {
+                        $customer = Customer::create([
+                            'name' => $this->customerName($order),
+                            'phone' => trim($order->phone_number),
+                        ]);
+                        $created++;
+                    }
+
+                    $order->customer_id = $customer->id;
+                    $order->timestamps = false; // не змінюємо updated_at у старих замовленнях
+                    $order->saveQuietly();
+                });
             }
-
-            $phoneKey = $this->phoneKey($order->phone_number);
-
-            if ($phoneKey === null) {
-                return $this->result('invalid_phone', 'У замовленні немає коректного номера телефону', $order, 422);
-            }
-
-            $customer = $this->findCustomer($phoneKey);
-            $created = $customer === null;
-
-            if ($created) {
-                $customer = Customer::create([
-                    'name' => $this->customerName($order),
-                    'phone' => trim($order->phone_number),
-                ]);
-            }
-
-            $order->customer_id = $customer->id;
-            $order->save();
-
-            return $created
-                ? $this->result('created', 'Створено нового клієнта і прив\'язано до замовлення', $order)
-                : $this->result('attached', 'Замовлення прив\'язано до наявного клієнта', $order);
         });
+
+        return response()->json([
+            'created' => $created,
+            'attached' => $attached,
+            'skipped_order_ids' => $skipped,
+        ]);
     }
 
     /**
