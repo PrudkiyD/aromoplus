@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Order;
 use App\Models\User\User;
+use App\Models\User\Customer;
 use App\Http\Controllers\Controller;
 use App\Models\Catalog\Category;
 use App\Models\Page\Page;
@@ -138,6 +139,14 @@ class OrderController extends Controller
 
         // Видаляємо корзину
         $basket->delete();
+
+        // Прив'язуємо клієнта. Помилка тут не повинна зірвати оформлення замовлення
+        try {
+            $this->attachCustomer($order);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         session(['order_successful' => true]);
 
         $text = "🛒 <b>Нове замовлення #{$order->id}</b>\n";
@@ -175,5 +184,72 @@ class OrderController extends Controller
         }
     }
 
+    /**
+     * Шукає клієнта за телефоном, а якщо не знайшов, створює нового і прив'язує до замовлення.
+     */
+    private function attachCustomer(Order $order): void
+    {
+        if (! empty($order->customer_id)) {
+            return;
+        }
 
+        $phoneKey = $this->phoneKey($order->phone_number);
+
+        if ($phoneKey === null) {
+            return;
+        }
+
+        $customer = $this->findCustomer($phoneKey) ?? Customer::create([
+            'name' => $this->customerName($order),
+            'phone' => trim($order->phone_number),
+        ]);
+
+        $order->customer_id = $customer->id;
+        $order->saveQuietly();
+    }
+
+    /**
+     * Останні 9 цифр номера: +380 67 123-45-67, 380671234567 і 0671234567 дають 671234567.
+     */
+    private function phoneKey(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+
+        return strlen($digits) >= 9 ? substr($digits, -9) : null;
+    }
+
+    private function findCustomer(string $phoneKey): ?Customer
+    {
+        $column = 'phone';
+        foreach ([' ', '-', '(', ')', '.'] as $char) {
+            $column = "REPLACE({$column}, '{$char}', '')";
+        }
+
+        return Customer::whereRaw("RIGHT({$column}, 9) = ?", [$phoneKey])
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * "Прізвище По батькові Ім'я / Організація". Порожні частини пропускаються.
+     */
+    private function customerName(Order $order): string
+    {
+        $fullName = $this->joinFilled(' ', [
+            $order->last_name,
+            $order->middle_name,
+            $order->first_name,
+        ]);
+
+        $name = $this->joinFilled(' / ', [$fullName, $order->organization]);
+
+        return $name !== '' ? $name : trim($order->phone_number);
+    }
+
+    private function joinFilled(string $separator, array $parts): string
+    {
+        $parts = array_map(fn ($part) => trim((string) $part), $parts);
+
+        return implode($separator, array_filter($parts, fn ($part) => $part !== ''));
+    }
 }
