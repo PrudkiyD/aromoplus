@@ -12,6 +12,10 @@ use App\Models\Catalog\Price;
 use App\Models\Catalog\ProductImages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
+use App\Models\Order\Order;
+use App\Models\User\Customer;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 
 class IndexController extends Controller
 {
@@ -102,4 +106,98 @@ class IndexController extends Controller
         return response($content, 200)
             ->header('Content-Type', 'application/xml');
     }
+
+
+    public function attach(Order $order): JsonResponse
+    {
+        return DB::transaction(function () use ($order) {
+            // Блокуємо замовлення, щоб подвійний клік не створив двох клієнтів
+            $order = Order::whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! empty($order->customer_id)) {
+                return $this->result('already_attached', 'Замовлення вже має клієнта', $order);
+            }
+
+            $phoneKey = $this->phoneKey($order->phone_number);
+
+            if ($phoneKey === null) {
+                return $this->result('invalid_phone', 'У замовленні немає коректного номера телефону', $order, 422);
+            }
+
+            $customer = $this->findCustomer($phoneKey);
+            $created = $customer === null;
+
+            if ($created) {
+                $customer = Customer::create([
+                    'name' => $this->customerName($order),
+                    'phone' => trim($order->phone_number),
+                ]);
+            }
+
+            $order->customer_id = $customer->id;
+            $order->save();
+
+            return $created
+                ? $this->result('created', 'Створено нового клієнта і прив\'язано до замовлення', $order)
+                : $this->result('attached', 'Замовлення прив\'язано до наявного клієнта', $order);
+        });
+    }
+
+    /**
+     * Останні 9 цифр номера: +380 67 123-45-67, 380671234567 і 0671234567 дають 671234567.
+     */
+    private function phoneKey(?string $phone): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $phone);
+
+        return strlen($digits) >= 9 ? substr($digits, -9) : null;
+    }
+
+    private function findCustomer(string $phoneKey): ?Customer
+    {
+        // Прибираємо пробіли, дужки, дефіси та крапки з номера в базі перед порівнянням
+        $column = 'phone';
+        foreach ([' ', '-', '(', ')', '.'] as $char) {
+            $column = "REPLACE({$column}, '{$char}', '')";
+        }
+
+        return Customer::whereRaw("RIGHT({$column}, 9) = ?", [$phoneKey])
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * "Прізвище По батькові Ім'я / Організація". Порожні частини пропускаються.
+     */
+    private function customerName(Order $order): string
+    {
+        $fullName = $this->joinFilled(' ', [
+            $order->last_name,
+            $order->middle_name,
+            $order->first_name,
+        ]);
+
+        $name = $this->joinFilled(' / ', [$fullName, $order->organization]);
+
+        // Якщо немає ні ПІБ, ні організації, підставляємо телефон
+        return $name !== '' ? $name : trim($order->phone_number);
+    }
+
+    private function joinFilled(string $separator, array $parts): string
+    {
+        $parts = array_map(fn ($part) => trim((string) $part), $parts);
+
+        return implode($separator, array_filter($parts, fn ($part) => $part !== ''));
+    }
+
+    private function result(string $status, string $message, Order $order, int $code = 200): JsonResponse
+    {
+        return response()->json([
+            'status' => $status,
+            'message' => $message,
+            'order_id' => $order->id,
+            'customer_id' => $order->customer_id,
+        ], $code);
+    }
+
 }
