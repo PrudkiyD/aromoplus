@@ -44,14 +44,13 @@
 
         <button type="submit" class="button-main chekout">Оформити замовлення</button>
     </form>
-
-    <div class="basketBlock">
-        <div role="status" style="flex: 1 1 100%; box-sizing: border-box; padding: 5px 5px; background: #fff8e6; border: 1px solid #f0c36d; border-left: 5px solid #e69a00; border-radius: 8px; color: #4a3500; font-size: 16px; line-height: 1.5;">
+    <div role="status" style="flex: 1 1 100%; box-sizing: border-box; padding: 5px 5px; background: #fff8e6; border: 1px solid #f0c36d; border-left: 5px solid #e69a00; border-radius: 8px; color: #4a3500; font-size: 16px; line-height: 1.5;">
             <strong style="display: block; margin-bottom: 4px;">Графік відправлень на свята</strong>
             З 30 грудня по 4 січня включно замовлення не відправляються.
             Оформити замовлення на сайті можна в будь-який час, відправлення відновимо 5 січня.
             <span style="display: block; margin-top: 4px;">Дякуємо за розуміння та бажаємо вам гарних і затишних свят! 🎄</span>
-        </div>
+    </div>
+    <div class="basketBlock">
         <div class="basketTitle">
             <h3>Товари в замовленні</h3>
             <p id="closeBasket"></p>
